@@ -41,13 +41,6 @@ def bm_raster(
     product_id : Product
         Identifier of the NASA Black Marble product to retrieve.
 
-        Supported products include:
-
-        - ``VNP46A1`` : Daily top-of-atmosphere (TOA) radiance.
-        - ``VNP46A2`` : Daily moonlight-corrected nighttime light radiance.
-        - ``VNP46A3`` : Monthly gap-filled nighttime light composites.
-        - ``VNP46A4`` : Annual gap-filled nighttime light composites.
-
         For detailed product descriptions, see the
         `NASA Black Marble Product Guide
         <https://blackmarble.gsfc.nasa.gov/#product>`_.
@@ -99,10 +92,6 @@ def bm_raster(
         Whether to verify that all Black Marble tiles covering the ROI
         are available before processing.
 
-        If ``True``, processing is skipped when one or more required tiles
-        are unavailable. This prevents generating incomplete raster
-        coverage for the requested region.
-
     output_directory : pathlib.Path, optional
         Directory in which downloaded data, intermediate files, and
         generated outputs are stored.
@@ -133,8 +122,7 @@ def bm_raster(
 
     The availability of products and tiles may vary by date and
     geographic location. Missing tiles or unavailable observations
-    may result in incomplete spatial coverage or skipped processing,
-    depending on the value of ``check_all_tiles_exist``.
+    may result in incomplete spatial coverage or skipped processing.
 
     References
     ----------
