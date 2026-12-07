@@ -37,7 +37,6 @@ dependencies = [
 	"httpx>=0.28.1",
 	"humanize>=4.12.3",
 	"ipywidgets<9",
-	"nest_asyncio<2",
 	"numpy>=1.21.0,<3",
 	"pandas>=2,<3",
 	"pqdm>=0.2.0",

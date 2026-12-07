@@ -1,4 +1,3 @@
-import asyncio
 import datetime
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,7 +8,6 @@ import geopandas
 import h5py
 import httpx
 import humanize
-import nest_asyncio
 import pandas as pd
 from httpx import HTTPError
 from pqdm.threads import pqdm
@@ -43,7 +41,7 @@ def chunks(ls, n):
     retry=retry_if_exception_type(HTTPError),
     reraise=True,
 )
-async def get_url(client: httpx.AsyncClient, url: str, params: dict) -> httpx.Response:
+def get_url(client: httpx.Client, url: str, params: dict) -> httpx.Response:
     """
 
     Returns
@@ -51,7 +49,7 @@ async def get_url(client: httpx.AsyncClient, url: str, params: dict) -> httpx.Re
     httpx.Response
         HTTP response
     """
-    return await client.get(url, params=params)
+    return client.get(url, params=params)
 
 
 @dataclass
@@ -76,10 +74,9 @@ class BlackMarbleDownloader(BaseModel):
     URL: ClassVar[str] = "https://ladsweb.modaps.eosdis.nasa.gov"
 
     def __init__(self, token: str, directory: Path, collection: str = "5200"):
-        nest_asyncio.apply()
         super().__init__(token=token, directory=directory, collection=collection)
 
-    async def get_manifest(
+    def get_manifest(
         self,
         gdf: geopandas.GeoDataFrame,
         product_id: Product,
@@ -111,7 +108,7 @@ class BlackMarbleDownloader(BaseModel):
             lambda row: f"[BBOX]W{row.minx} N{row.maxy} E{row.maxx} S{row.miny}",
             axis=1,
         )
-        async with httpx.AsyncClient(verify=False) as client:
+        with httpx.Client(verify=False) as client:
             manifests = []
 
             for chunk in chunks(date_range, 250):
@@ -132,7 +129,7 @@ class BlackMarbleDownloader(BaseModel):
                     full_url = f"{url}?{urlencode(base_params)}"
                     logger.debug(full_url)
 
-                    first_response = await get_url(client, url, base_params)
+                    first_response = get_url(client, url, base_params)
                     first_response.raise_for_status()
                     first_data = first_response.json()
 
@@ -141,7 +138,7 @@ class BlackMarbleDownloader(BaseModel):
                     total_pages = first_data.get("n_pages", 1)
                     for page in range(2, total_pages + 1):
                         page_params = {**base_params, "page": page}
-                        response = await get_url(client, url, page_params)
+                        response = get_url(client, url, page_params)
                         response.raise_for_status()
                         page_data = response.json()
                         manifests.append(pd.DataFrame(page_data.get("content", [])))
@@ -282,8 +279,8 @@ class BlackMarbleDownloader(BaseModel):
             gdf.to_crs("EPSG:4326").dissolve(), TILES, how="intersection"
         )
 
-        # Fetch manifest data asynchronously
-        manifest = asyncio.run(self.get_manifest(gdf, product_id, date_range))
+        # Fetch manifest data
+        manifest = self.get_manifest(gdf, product_id, date_range)
 
         # Create a full cross-join of tiles and dates
         all_combinations = gdf.merge(
