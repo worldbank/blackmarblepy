@@ -20,72 +20,131 @@ def bm_raster(
     output_directory: Optional[Path] = None,
     output_skip_if_exists: bool = True,
 ):
-    """Create a stack of nighttime lights rasters by retrieiving from `NASA Black Marble <https://blackmarble.gsfc.nasa.gov>`_ data.
+    """
+    Create a time-series stack of nighttime light rasters from NASA Black Marble
+    satellite products.
+
+    This function retrieves the specified NASA Black Marble product for a
+    given date or date range, extracts the selected variable over a
+    user-defined region of interest (ROI), and combines the resulting
+    rasters into an Xarray Dataset.
+
+    For more information, see the
+    `NASA Black Marble website <https://blackmarble.gsfc.nasa.gov>`_.
 
     Parameters
     ----------
-    gdf: geopandas.GeoDataFrame
-        Region of interest
+    gdf : geopandas.GeoDataFrame
+        GeoDataFrame defining the region of interest (ROI) used to
+        spatially subset the nighttime light rasters.
 
-    product_id: Product
-        Identifier for the NASA Black Marble VNP46 product.
+    product_id : Product
+        Identifier of the NASA Black Marble product to retrieve.
 
-        Available options include:
+        Supported products include:
 
-        - ``VNP46A1``: Daily top-of-atmosphere (TOA) radiance (raw)
-        - ``VNP46A2``: Daily moonlight-corrected nighttime lights
-        - ``VNP46A3``: Monthly gap-filled nighttime light composites
-        - ``VNP46A4``: Annual gap-filled nighttime light composites
+        - ``VNP46A1`` : Daily top-of-atmosphere (TOA) radiance.
+        - ``VNP46A2`` : Daily moonlight-corrected nighttime light radiance.
+        - ``VNP46A3`` : Monthly gap-filled nighttime light composites.
+        - ``VNP46A4`` : Annual gap-filled nighttime light composites.
 
-        For detailed product descriptions, see: https://blackmarble.gsfc.nasa.gov/#product
+        For detailed product descriptions, see the
+        `NASA Black Marble Product Guide
+        <https://blackmarble.gsfc.nasa.gov/#product>`_.
 
-    date_range: datetime.date | List[datetime.date]
-        Date range (single date or list of dates) for which to retrieve NASA Black Marble data.
+    date_range : datetime.date or list of datetime.date
+        Date or list of dates for which NASA Black Marble data will be
+        retrieved and processed. Each date corresponds to a raster
+        in the resulting time-series stack.
 
-    token: str
-        NASA Earthdata bearer token.
+    token : str
+        NASA Earthdata bearer token required to authenticate and download
+        Black Marble products.
 
-    variable: str, default = None
-        Variable for which to a GeoTIFF raster. Further information, please see the `NASA Black Marble User Guide <https://viirsland.gsfc.nasa.gov/PDF/BlackMarbleUserGuide_Collection2.0.pdf>. By default, it uses the following default variables:
+    variable : str, optional
+        Name of the data variable to extract from the NASA Black Marble
+        product and convert into a raster.
 
-        - For ``VNP46A1``, uses ``DNB_At_Sensor_Radiance_500m``
-        - For ``VNP46A2``, uses ``DNB_BRDF-Corrected_NTL``
-        - For ``VNP46A3``, uses ``NearNadir_Composite_Snow_Free``.
-        - For ``VNP46A4``, uses ``NearNadir_Composite_Snow_Free``.
+        If ``None``, the default variable is selected based on the
+        specified product.
 
-    drop_values_by_quality_flag: List[int], optional
-        List of the quality flag values for which to drop data values. Each pixel has a quality flag value, where low quality values can be removed. Values are set to ``NA`` for each value in the list.
+    drop_values_by_quality_flag : list of int, optional
+        Quality flag values to exclude from the analysis. Pixels matching
+        any of the specified quality flag values are set to ``NaN``
+        before the rasters are assembled into the output Dataset.
 
-        For ``VNP46A1`` and ``VNP46A2`` (daily data):
+        Quality flag definitions differ between daily and composite products.
 
-        - ``0``: High-quality
-        - ``1``: Poor-quality - Main Algorithm (Outlier, Potential cloud contamination or other issues)
-        - ``2``: Poor-quality - Main Algorithm (high solar zenith angle 102-108 degrees)
-        - ``3``: Poor-quality - Main Algorithm (Lunar eclipse)
-        - ``4``: Poor-quality - Main Algorithm (Aurora)
-        - ``5``: Poor-quality - Main Algorithm (Glint)
+        **Daily products (``VNP46A1`` and ``VNP46A2``):**
 
-        For ``VNP46A3`` and ``VNP46A4`` (monthly and annual data):
+        - ``0`` : High quality.
+        - ``1`` : Poor quality; main algorithm (outlier, potential cloud
+          contamination, or other issues).
+        - ``2`` : Poor quality; high solar zenith angle (102–108 degrees).
+        - ``3`` : Poor quality; lunar eclipse.
+        - ``4`` : Poor quality; aurora.
+        - ``5`` : Poor quality; glint.
 
-        - ``0``: Good-quality, The number of observations used for the composite is larger than 3
-        - ``1``: Poor-quality, The number of observations used for the composite is less than or equal to 3
-        - ``2``: Gap filled NTL based on historical data
-        - ``255``: Fill value
+        **Monthly and annual products (``VNP46A3`` and ``VNP46A4``):**
 
-    check_all_tiles_exist: bool, default=True
-        Check whether all Black Marble nighttime light tiles exist for the region of interest. Sometimes not all tiles are available, so the full region of interest may not be covered. By default (True), it skips cases where not all tiles are available.
+        - ``0`` : Good quality; more than three observations contributed
+          to the composite.
+        - ``1`` : Poor quality; three or fewer observations contributed
+          to the composite.
+        - ``2`` : Gap-filled nighttime light data based on historical
+          observations.
+        - ``255`` : Fill value.
 
-    output_directory: pathlib.Path, optional
-        Directory to produce output. By default, the output will be produced onto a temporary directory.
+    check_all_tiles_exist : bool, default=True
+        Whether to verify that all Black Marble tiles covering the ROI
+        are available before processing.
 
-    output_skip_if_exists: bool, default=True
-        Whether to skip downloading or extracting data if the data file for that date already exists.
+        If ``True``, processing is skipped when one or more required tiles
+        are unavailable. This prevents generating incomplete raster
+        coverage for the requested region.
+
+    output_directory : pathlib.Path, optional
+        Directory in which downloaded data, intermediate files, and
+        generated outputs are stored.
+
+        If ``None``, a temporary directory is used.
+
+    output_skip_if_exists : bool, default=True
+        Whether to skip downloading and processing when the corresponding
+        output file for a given date already exists.
 
     Returns
     -------
     xarray.Dataset
-        `xarray.Dataset` containing a stack of nighttime lights rasters
+        Xarray Dataset containing the nighttime light raster stack.
+
+        The Dataset represents the requested dates along a temporal
+        dimension, with spatial coordinates describing the ROI and
+        raster values corresponding to the selected product variable.
+
+    Notes
+    -----
+    The temporal resolution of the resulting raster stack depends on
+    the selected product:
+
+    - ``VNP46A1`` and ``VNP46A2`` provide daily observations.
+    - ``VNP46A3`` provides monthly composites.
+    - ``VNP46A4`` provides annual composites.
+
+    The availability of products and tiles may vary by date and
+    geographic location. Missing tiles or unavailable observations
+    may result in incomplete spatial coverage or skipped processing,
+    depending on the value of ``check_all_tiles_exist``.
+
+    References
+    ----------
+    NASA Black Marble Products:
+        https://blackmarble.gsfc.nasa.gov/#product
+
+    NASA Black Marble User Guide:
+        https://viirsland.gsfc.nasa.gov/PDF/BlackMarbleUserGuide_Collection2.0.pdf
     """
+
     return BlackMarble(
         token,
         check_all_tiles_exist=check_all_tiles_exist,
