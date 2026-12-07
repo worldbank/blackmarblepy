@@ -10,7 +10,7 @@ parts:
       - file: notebooks/blackmarblepy.ipynb
       - file: notebooks/collection-comparison.ipynb
       - file: notebooks/quality-assessment.ipynb
-  - caption: Relevant Links
+  - caption: Related Links & Projects
     chapters:
       - url: https://blogs.worldbank.org/opendata/illuminating-insights-harnessing-nasas-black-marble-r-and-python-packages?auHash=U6q7khcBvDa_eUrNze0tnZkLg5TuvggWL18OTWQYmCA
         title: "Illuminating insights: harnessing NASA's Black Marble with R and Python packages"

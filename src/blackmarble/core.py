@@ -29,9 +29,13 @@ class BlackMarble:
     """
     Interface for extracting and processing NASA Black Marble nighttime light products.
 
-    The `BlackMarble` class provides tools for downloading, extracting, and processing
-    NASA Black Marble nighttime light data. It supports zonal statistics extraction
-    for selected products within a user-defined region of interest (ROI).
+    The `BlackMarble` class provides a high-level interface for retrieving and processing
+    NASA Black Marble nighttime light data. It supports downloading and
+    extracting data over a user-defined region of interest (ROI), and computing zonal
+    statistics for selected products and dates.
+
+    Authentication is handled using a NASA Earthdata bearer token, which can be provided
+    explicitly or loaded automatically from the `BLACKMARBLE_TOKEN` environment variable.
 
     Examples
     --------
@@ -54,10 +58,11 @@ class BlackMarble:
 
     References
     --------
-    NASA Black Marble Products Overview:
-      https://viirsland.gsfc.nasa.gov/Products/NASA/BlackMarble.html
-    Black Marble User Guide:
-        https://viirsland.gsfc.nasa.gov/PDF/BlackMarbleUserGuide_v1.2_20220916.pdf
+    NASA Black Marble Products:
+        https://blackmarble.gsfc.nasa.gov/#product
+
+    NASA Black Marble User Guide:
+        https://viirsland.gsfc.nasa.gov/PDF/BlackMarbleUserGuide_Collection2.0.pdf
     """
 
     def __init__(
@@ -300,32 +305,52 @@ class BlackMarble:
         output_directory: Path = None,
     ):
         """
-        Convert HDF5 file to GeoTIFF for a selected (or default) variable from NASA Black Marble data
+        Convert a NASA Black Marble HDF5 file into a GeoTIFF raster.
+
+        Extracts a selected data variable from a NASA Black Marble HDF5
+        product, applies optional quality filtering, and exports the resulting
+        raster as a georeferenced GeoTIFF file.
+
+        If no variable is specified, a default variable is selected based
+        on the product type.
 
         Parameters
         ----------
-        f: Path
-            H5DF filename.
+        f : pathlib.Path
+            Path to the input NASA Black Marble HDF5 (``.h5``) file.
 
-        variable: str, optional
-            Variable for which to create a GeoTIFF raster. If None, defaults will be used based on the product.
-                - VNP46A1: 'DNB_At_Sensor_Radiance_500m'
-                - VNP46A2: 'Gap_Filled_DNB_BRDF-Corrected_NTL'
-                - VNP46A3: 'NearNadir_Composite_Snow_Free'
-                - VNP46A4: 'NearNadir_Composite_Snow_Free'
-            Further information, please see the `NASA Black Marble User Guide <https://ladsweb.modaps.eosdis.nasa.gov/api/v2/content/archives/Document%20Archive/Science%20Data%20Product%20Documentation/VIIRS_Black_Marble_UG_v1.2_April_2021.pdf>`_ for `VNP46A1`, see Table 3; for `VNP46A2` see Table 6; for `VNP46A3` and `VNP46A4`, see Table 9.
+        variable : str, optional
+            Name of the data variable to extract and export as a GeoTIFF raster.
 
-        drop_values_by_quality_flag: List[int], optional
-            List of the quality flag values for which to drop data values. Each pixel has a quality flag value, where low quality values can be removed. Values are set to ``NA`` for each value in the list.
+            If ``None``, the default variable is selected based on the product:
 
-        output_directory : Path, optional
-            Directory to save the output GeoTIFF file. If None, uses the same directory as input file.
+            - ``VNP46A1`` : ``DNB_At_Sensor_Radiance_500m``
+            - ``VNP46A2`` : ``Gap_Filled_DNB_BRDF-Corrected_NTL``
+            - ``VNP46A3`` : ``NearNadir_Composite_Snow_Free``
+            - ``VNP46A4`` : ``NearNadir_Composite_Snow_Free``
+
+            For detailed descriptions of the available variables, see the
+            `NASA Black Marble User Guide
+            <https://ladsweb.modaps.eosdis.nasa.gov/api/v2/content/archives/Document%20Archive/Science%20Data%20Product%20Documentation/VIIRS_Black_Marble_UG_v1.2_April_2021.pdf>`_:
+
+        drop_values_by_quality_flag : list of int, optional
+            Quality flag values to exclude from the output raster. Pixels
+            matching any of the specified quality flag values are set to
+            ``NaN`` before export. This option can be used to filter out
+            low-quality observations based on the product's quality flags.
+
+        output_directory : pathlib.Path, optional
+            Directory in which to save the output GeoTIFF file.
+
+            If ``None``, the GeoTIFF is saved in the same directory as the
+            input HDF5 file.
 
         Returns
         -------
-        output_path: Path
-            Path to the exported GeoTIFF raster.
+        pathlib.Path
+            Path to the exported GeoTIFF file.
         """
+
         output_path = Path(output_directory or f.parent, f.name).with_suffix(".tif")
         product_id = Product(f.stem.split(".")[0])
 
@@ -510,31 +535,35 @@ class BlackMarble:
         date_range: datetime.date | List[datetime.date],
         variable: Optional[str] = None,
     ) -> xr.Dataset:
-        """Create a stack of nighttime lights rasters by retrieiving from `NASA Black Marble <https://blackmarble.gsfc.nasa.gov>`_ data.
+        """Create a time series stack of nighttime lights rasters from
+        `NASA Black Marble <https://blackmarble.gsfc.nasa.gov>`_ products.
 
         Parameters
         ----------
-        gdf: geopandas.GeoDataFrame
-            Region of interest
+        gdf : geopandas.GeoDataFrame
+            GeoDataFrame defining the region of interest for which nighttime
+            lights rasters will be retrieved.
 
-        product_id: Product
-            Identifier for the NASA Black Marble VNP46 product. For detailed product descriptions, see also https://blackmarble.gsfc.nasa.gov/#product.
+        product_id : Product
+            Identifier of the NASA Black Marble VNP46 product to retrieve.
+            For detailed product descriptions, see the
+            `NASA Black Marble product documentation
+            <https://blackmarble.gsfc.nasa.gov/#product>`_.
 
-        date_range: datetime.date | List[datetime.date]
-            Date range (single date or list of dates) for which to retrieve NASA Black Marble data.
+        date_range : datetime.date or list of datetime.date
+            Date or list of dates for which to retrieve NASA Black Marble data.
 
-        variable: str, default = None
-            Variable for which to a GeoTIFF raster. Further information, please see the `NASA Black Marble User Guide <https://ladsweb.modaps.eosdis.nasa.gov/api/v2/content/archives/Document%20Archive/Science%20Data%20Product%20Documentation/VIIRS_Black_Marble_UG_v1.2_April_2021.pdf>`_ for `VNP46A1`, see Table 3; for `VNP46A2` see Table 6; for `VNP46A3` and `VNP46A4`, see Table 9. By default, it uses the following default variables:
-
-            - For ``VNP46A1``, uses ``DNB_At_Sensor_Radiance_500m``
-            - For ``VNP46A2``, uses ``Gap_Filled_DNB_BRDF-Corrected_NTL``
-            - For ``VNP46A3``, uses ``NearNadir_Composite_Snow_Free``.
-            - For ``VNP46A4``, uses ``NearNadir_Composite_Snow_Free``.
+        variable : str, default=None
+            Name of the product variable to extract and include in the raster
+            stack. For detailed descriptions of available variables, refer to
+            the `NASA Black Marble User Guide
+            <https://ladsweb.modaps.eosdis.nasa.gov/api/v2/content/archives/Document%20Archive/Science%20Data%20Product%20Documentation/VIIRS_Black_Marble_UG_v1.2_April_2021.pdf>`_:
 
         Returns
         -------
         xarray.Dataset
-            `xarray.Dataset` containing a stack of nighttime lights rasters
+            Dataset containing a time series stack of nighttime lights rasters.
+            Each time step corresponds to a date in ``date_range``.
         """
         # Ensure `date_range` is always a list, even if a single date is provided
         if not isinstance(date_range, list):
@@ -580,34 +609,40 @@ class BlackMarble:
         variable: Optional[str] = None,
         aggfunc: Union[str, List[str]] = ["sum"],
     ) -> pd.DataFrame:
-        """Extract and aggregate nighttime lights zonal statistics from `NASA Black Marble <https://blackmarble.gsfc.nasa.gov>`_.
+        """Extract and aggregate zonal statistics for nighttime lights from
+        `NASA Black Marble <https://blackmarble.gsfc.nasa.gov>`_ products.
 
         Parameters
         ----------
-        gdf: geopandas.GeoDataFrame
-            Region of interest
+        gdf : geopandas.GeoDataFrame
+            GeoDataFrame containing the regions of interest for which zonal
+            statistics will be calculated.
 
-        product_id: Product
-            Identifier for the NASA Black Marble VNP46 product. For detailed product descriptions, see also https://blackmarble.gsfc.nasa.gov/#product.
+        product_id : Product
+            Identifier of the NASA Black Marble VNP46 product to use.
 
-        date_range: datetime.date | List[datetime.date]
-            Date range (single date or list of dates) for which to retrieve NASA Black Marble data.
+        date_range : datetime.date or list of datetime.date
+            Date or list of dates for which to retrieve NASA Black Marble data.
 
-        variable: str, default = None
-            Variable to create GeoTIFF raster. Further information, please see the `NASA Black Marble User Guide <https://ladsweb.modaps.eosdis.nasa.gov/api/v2/content/archives/Document%20Archive/Science%20Data%20Product%20Documentation/VIIRS_Black_Marble_UG_v1.2_April_2021.pdf>`_ for `VNP46A1`, see Table 3; for `VNP46A2` see Table 6; for `VNP46A3` and `VNP46A4`, see Table 9. By default, it uses the following default variables:
+        variable : str, default=None
+            Name of the product variable to extract and use for generating the
+            GeoTIFF raster. For a detailed description of available variables,
+            refer to the
+            `NASA Black Marble User Guide
+            <https://ladsweb.modaps.eosdis.nasa.gov/api/v2/content/archives/Document%20Archive/Science%20Data%20Product%20Documentation/VIIRS_Black_Marble_UG_v1.2_April_2021.pdf>`_:
 
-            - For ``VNP46A1``, uses ``DNB_At_Sensor_Radiance_500m``
-            - For ``VNP46A2``, uses ``Gap_Filled_DNB_BRDF-Corrected_NTL``
-            - For ``VNP46A3``, uses ``NearNadir_Composite_Snow_Free``.
-            - For ``VNP46A4``, uses ``NearNadir_Composite_Snow_Free``.
-
-        aggfunc: str | List[str], default=["sum"]
-            All possible choices are listed in `Available operations <https://isciences.github.io/exactextract/operations.html>`_.
+        aggfunc : str or list of str, default=["sum"]
+            Aggregation operation(s) to apply when calculating zonal statistics.
+            See the
+            `exactextract documentation on available operations
+            <https://isciences.github.io/exactextract/operations.html>`_
+            for the complete list of supported operations.
 
         Returns
         -------
         pandas.DataFrame
-            Zonal statistics dataframe
+            DataFrame containing the calculated zonal statistics for each
+            region of interest.
         """
 
         # If no variable is explicitly specified, use the default variable associated
