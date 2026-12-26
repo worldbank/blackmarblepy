@@ -534,6 +534,8 @@ class BlackMarble:
         product_id: Product,
         date_range: datetime.date | List[datetime.date],
         variable: Optional[str] = None,
+        *,
+        interpolate_na: bool = False,
     ) -> xr.Dataset:
         """Create a time series stack of nighttime lights rasters from
         `NASA Black Marble <https://blackmarble.gsfc.nasa.gov>`_ products.
@@ -559,6 +561,12 @@ class BlackMarble:
             the `NASA Black Marble User Guide
             <https://ladsweb.modaps.eosdis.nasa.gov/api/v2/content/archives/Document%20Archive/Science%20Data%20Product%20Documentation/VIIRS_Black_Marble_UG_v1.2_April_2021.pdf>`_:
 
+        interpolate_na : bool, default=False
+            For the product's default radiance variable only, interpolate
+            missing values linearly between two observations of the same pixel,
+            using elapsed time. No new dates are added and there is no
+            extrapolation. Daily dates must be distinct when this is enabled.
+
         Returns
         -------
         xarray.Dataset
@@ -582,6 +590,14 @@ class BlackMarble:
                     set([d.replace(day=1, month=1) for d in date_range])
                 )
 
+        if interpolate_na:
+            if variable != self.VARIABLE_DEFAULT[product_id]:
+                raise ValueError(
+                    "interpolate_na only supports the product's default radiance variable"
+                )
+            if len(date_range) != len(set(date_range)):
+                raise ValueError("interpolate_na requires distinct observation dates")
+
         # Download NASA Black Marble tiles for the specified region and dates and
         # returns a mapping of file paths grouped by date for further processing.
         downloader = BlackMarbleDownloader(
@@ -599,6 +615,15 @@ class BlackMarble:
             gdf=gdf, date_range=date_range, pathnames=pathnames, variable=variable
         )
 
+        if interpolate_na and combined.sizes["time"] >= 3:
+            # Never interpolate across space or extrapolate a missing endpoint.
+            combined[variable] = combined[variable].interpolate_na(
+                dim="time", method="linear", use_coordinate=True, keep_attrs=True
+            )
+            combined[variable].attrs["temporal_interpolation"] = (
+                "linear in elapsed time between observations; no extrapolation"
+            )
+
         return combined
 
     def extract(
@@ -608,6 +633,8 @@ class BlackMarble:
         date_range: Union[datetime.date, List[datetime.date]],
         variable: Optional[str] = None,
         aggfunc: Union[str, List[str]] = ["sum"],
+        *,
+        interpolate_na: bool = False,
     ) -> pd.DataFrame:
         """Extract and aggregate zonal statistics for nighttime lights from
         `NASA Black Marble <https://blackmarble.gsfc.nasa.gov>`_ products.
@@ -638,6 +665,11 @@ class BlackMarble:
             <https://isciences.github.io/exactextract/operations.html>`_
             for the complete list of supported operations.
 
+        interpolate_na : bool, default=False
+            Apply the radiance interpolation described in ``raster`` to each
+            pixel before computing zonal statistics. The results can therefore
+            include estimates rather than only observations.
+
         Returns
         -------
         pandas.DataFrame
@@ -654,6 +686,7 @@ class BlackMarble:
             product_id=product_id,
             date_range=date_range,
             variable=variable,
+            interpolate_na=interpolate_na,
         )
 
         results = []
@@ -677,4 +710,9 @@ class BlackMarble:
 
             results.append(merged)
 
-        return pd.concat(results, ignore_index=True)
+        result = pd.concat(results, ignore_index=True)
+        if interpolate_na and "temporal_interpolation" in da[variable].attrs:
+            result.attrs["temporal_interpolation"] = da[variable].attrs[
+                "temporal_interpolation"
+            ]
+        return result
