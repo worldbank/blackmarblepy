@@ -90,6 +90,38 @@ raster_earth_day = bm.raster(
 
 Alternatively, you can use the procedural [procedural interface](https://worldbank.github.io/blackmarblepy/api/blackmarble.html#blackmarble.raster.bm_raster) to retrieve NASA Black Marble data. All data are sourced from the [NASA Black Marble](https://www.earthdata.nasa.gov/data/projects/black-marble) project, specifically from the [**VNP46**](https://blackmarble.gsfc.nasa.gov/#product) product suite (e.g. *VNP46A4*). For more detailed information and examples, please refer to the [examples](https://worldbank.github.io/blackmarblepy/notebooks/blackmarblepy.html).
 
+### Missing radiance observations
+
+`raster()` and `extract()` leave missing values alone by default. To estimate
+interior gaps in a pixel's time series, pass `interpolate_na=True` (also
+available on `bm_raster` and `bm_extract`). For example:
+
+```python
+stack = bm.raster(
+    gdf, Product.VNP46A2, ["2024-01-01", "2024-01-03", "2024-01-09"],
+    interpolate_na=True,
+)
+```
+
+If the first and last radiances at a pixel are 10 and 30 and January 3 is
+missing, its estimate is 15: two of the eight days have elapsed. Unmasked
+observations are not changed. If a pixel has fewer than two valid observations,
+it stays unchanged; leading and trailing gaps stay missing. Interpolation never adds a missing
+date/tile, fills from neighboring pixels, or applies to quality flags. Only the
+product's default continuous radiance variable is supported. Use distinct
+dates for daily products; monthly and annual dates are normalized as usual.
+
+This is a conservative subset of [blackmarbler's interpolation](https://github.com/worldbank/blackmarbler):
+it supports bounded linear estimates only. Unlike the R default, a lone
+observation is not copied to other dates; a single-date request is a no-op.
+
+Estimates are computed after quality masking. In `extract()` they contribute to
+zonal sums, means and counts, so leave this option off if you need observed
+coverage, especially across long gaps or sudden changes in lighting. Interpolation
+does not change downloaded tiles or intermediate GeoTIFFs. To see which cells
+were inferred, compare the filled raster with the missing-value mask of an
+unfilled one.
+
 ### Full API Reference
 
 For a full reference of all available functions and their parameters, please refer to the [official documentation](https://worldbank.github.io/blackmarblepy/api/blackmarble.html).

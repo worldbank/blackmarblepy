@@ -19,6 +19,8 @@ def bm_raster(
     check_all_tiles_exist: bool = True,
     output_directory: Optional[Path] = None,
     output_skip_if_exists: bool = True,
+    *,
+    interpolate_na: bool = False,
 ):
     """
     Create a time-series stack of nighttime light rasters from NASA Black Marble
@@ -102,6 +104,11 @@ def bm_raster(
         Whether to skip downloading and processing when the corresponding
         output file for a given date already exists.
 
+    interpolate_na : bool, default=False
+        Interpolate missing default radiance values within each pixel's
+        observed time span. Uses elapsed time, does not extrapolate or add
+        dates, and does not interpolate quality flags or other variables.
+
     Returns
     -------
     xarray.Dataset
@@ -139,4 +146,10 @@ def bm_raster(
         drop_values_by_quality_flag=drop_values_by_quality_flag,
         output_directory=output_directory,
         output_skip_if_exists=output_skip_if_exists,
-    ).raster(gdf=gdf, product_id=product_id, date_range=date_range, variable=variable)
+    ).raster(
+        gdf=gdf,
+        product_id=product_id,
+        date_range=date_range,
+        variable=variable,
+        interpolate_na=interpolate_na,
+    )

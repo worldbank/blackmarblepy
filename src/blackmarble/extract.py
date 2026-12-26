@@ -20,6 +20,8 @@ def bm_extract(
     check_all_tiles_exist: bool = True,
     output_directory: Optional[Path] = None,
     output_skip_if_exists: bool = True,
+    *,
+    interpolate_na: bool = False,
 ) -> pd.DataFrame:
     """
     Extract and aggregate zonal statistics from NASA Black Marble nighttime light
@@ -106,6 +108,12 @@ def bm_extract(
         Whether to skip downloading and processing when the corresponding
         output file for a given date already exists.
 
+    interpolate_na : bool, default=False
+        Interpolate missing default radiance values within each pixel's
+        observed time span. Uses elapsed time, does not extrapolate or add
+        dates, and does not interpolate quality flags or other variables.
+        Interpolation is applied before calculating zonal statistics.
+
     Returns
     -------
     pandas.DataFrame
@@ -141,4 +149,5 @@ def bm_extract(
         date_range=date_range,
         variable=variable,
         aggfunc=aggfunc,
+        interpolate_na=interpolate_na,
     )
